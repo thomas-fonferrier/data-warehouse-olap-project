@@ -179,3 +179,5 @@ Pour reconstruire la base, on exécute les scripts du dossier `sql/` dans l'ordr
 4. `checks.sql`
 
 Le dernier script doit reproduire les résultats de la section 7.
+
+Le script `grants.sql` donne ensuite aux membres du groupe un droit de lecture seule (`SELECT`) sur les neuf tables. Les autres membres interrogent les tables en les préfixant par le schéma propriétaire (`proprietaire.f_vente_bonbon`). Dans Tableau, il suffit de choisir ce schéma au moment de la connexion Oracle.
