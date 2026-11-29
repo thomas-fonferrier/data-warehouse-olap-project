@@ -1,0 +1,60 @@
+-- Contrôles de qualité et de cohérence des enrichissements Oracle.
+-- Lecture seule. Résultats attendus établis pendant les tests.
+-- Les noms des colonnes de sortie indiquent les mesures contrôlées.
+
+-- 1) Inflation : 15 lignes, de 2000 à 2014, IPC 2000 = 79.929, coefficient 2014 = 1.
+SELECT
+    COUNT(*) AS NB_LIGNES,
+    MIN(ANNEE) AS PREMIERE_ANNEE,
+    MAX(ANNEE) AS DERNIERE_ANNEE,
+    MAX(CASE WHEN ANNEE = 2000 THEN IPC_MOYEN END) AS IPC_2000,
+    MAX(CASE WHEN ANNEE = 2014 THEN COEFFICIENT_2014 END) AS COEF_2014
+FROM M256.E_INFLATION_ANNUELLE;
+
+-- 2) Population : 81 lignes, 9 communes, 9 années, Paris 2014 = 2220445.
+SELECT
+    COUNT(*) AS NB_LIGNES,
+    COUNT(DISTINCT VILLE) AS NB_VILLES,
+    COUNT(DISTINCT ANNEE) AS NB_ANNEES,
+    MIN(ANNEE) AS PREMIERE_ANNEE,
+    MAX(ANNEE) AS DERNIERE_ANNEE,
+    MAX(CASE WHEN VILLE = 'Paris' AND ANNEE = 2014
+             THEN POPULATION END) AS POP_PARIS_2014
+FROM M256.E_POPULATION_HISTORIQUE;
+
+-- 3) Saisonnalité : 192 lignes, 16 années, aucune incohérence de trimestre.
+SELECT
+    COUNT(*) AS NB_PERIODES,
+    COUNT(DISTINCT ANNEE) AS NB_ANNEES,
+    MIN(ANNEE) AS PREMIERE_ANNEE,
+    MAX(ANNEE) AS DERNIERE_ANNEE,
+    SUM(CASE WHEN TRIMESTRE <> TRIMESTRE_CALCULE
+             THEN 1 ELSE 0 END) AS INCOHERENCES
+FROM M256.E_SAISONNALITE;
+
+-- 4) Indicateurs : 4970 ventes, 3 ratios NULL par colonne, 0 vente sans correspondance.
+SELECT
+    COUNT(*) AS NB_LIGNES,
+    COUNT(DISTINCT e.ID_VENTE) AS VENTES_UNIQUES,
+    SUM(CASE WHEN e.CA_PAR_UNITE IS NULL THEN 1 ELSE 0 END) AS NULL_CA_UNITE,
+    SUM(CASE WHEN e.CA_PAR_POIDS IS NULL THEN 1 ELSE 0 END) AS NULL_CA_POIDS,
+    SUM(CASE WHEN e.POIDS_PAR_UNITE IS NULL THEN 1 ELSE 0 END) AS NULL_POIDS_UNITE,
+    SUM(CASE WHEN f.ID_VENTE IS NULL THEN 1 ELSE 0 END) AS SANS_CORRESPONDANCE
+FROM M256.E_INDICATEURS_COMMERCIAUX e
+LEFT JOIN M245.F_VENTE_BONBON f ON e.ID_VENTE = f.ID_VENTE;
+
+-- 5) Vue : 4970 ventes, CA total 1003339645 et aucune anomalie sur les colonnes contrôlées.
+SELECT
+    COUNT(*) AS NB_VENTES,
+    SUM(CA) AS CA_TOTAL,
+    SUM(CASE WHEN CA_CONSTANT_2014 IS NULL
+             THEN 1 ELSE 0 END) AS CA_CORRIGE_MANQUANT,
+    SUM(CASE WHEN ANNEE BETWEEN 2006 AND 2014
+              AND POPULATION_VILLE IS NULL THEN 1 ELSE 0 END) AS POP_MANQUANTE,
+    SUM(CASE WHEN ANNEE = 2014
+              AND ABS(CA_CONSTANT_2014 - CA) > 0.000001
+             THEN 1 ELSE 0 END) AS ECART_CA_2014
+FROM M256.V_VENTES_ENRICHIES;
+
+-- Limite analytique : absence des populations annuelles 2000-2005, par choix méthodologique.
+-- Aucune population n'est imputée pour cette période.

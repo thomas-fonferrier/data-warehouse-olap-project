@@ -1,0 +1,6 @@
+﻿table_source;colonne_source;table_reference;colonne_reference;valeur_sans_reference;nombre_lignes
+f_vente_bonbon;nom_site;d_magasin;nom_site;Bron_H;666
+d_periode;trimestre;h_trimestriel;trimestre;1_t_15;3
+d_periode;trimestre;h_trimestriel;trimestre;2_t_15;3
+d_periode;trimestre;h_trimestriel;trimestre;3_t_15;3
+d_periode;trimestre;h_trimestriel;trimestre;4_t_15;3
