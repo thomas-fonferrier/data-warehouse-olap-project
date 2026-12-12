@@ -1,0 +1,267 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{array}
+
+\usetheme{Madrid}
+\usecolortheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+\setbeamerfont{title}{size=\large}
+\setbeamerfont{frametitle}{size=\large}
+
+\title{Entrepôt Caramba\\[0.25em]\large Approche HOLAP --- Oracle \& Tableau}
+\subtitle{TP Entrepôts de données / OLAP}
+\author{%
+Meroua Amirat (R1) \and
+Yassine Zahi (R2) \and
+Soraya Saad (R3) \and
+Thomas Fonferrier (R4)\\[0.6em]
+\small M2 SISE
+}
+\date{}
+
+\begin{document}
+
+%----- Titre -----
+\begin{frame}
+  \titlepage
+\end{frame}
+
+%----- Plan -----
+\begin{frame}{Plan de la soutenance}
+  \begin{enumerate}
+    \item Contexte et objectifs du TP
+    \item Entrepôt Oracle (R1)
+    \item Enrichissements (R2)
+    \item Dashboards Tableau (R3)
+    \item Scénarios d'analyse \& interprétation (R4)
+    \item Démonstration live (R3 navigue, R4 commente)
+    \item Recommandations
+    \item Limites et ouverture
+  \end{enumerate}
+\end{frame}
+
+%----- Contexte -----
+\begin{frame}{Contexte et objectifs}
+  \textbf{Sujet :} implémenter l'entrepôt Caramba (HOLAP)
+  \begin{itemize}
+    \item Stockage relationnel \textbf{Oracle} (schéma en flocon)
+    \item \textbf{Enrichir} les données pour des analyses plus riches
+    \item Requêtes décisionnelles \& \textbf{tableaux de bord Tableau}
+    \item \textbf{Interpréter} et recommander pour l'entreprise de vente de bonbons
+  \end{itemize}
+  \vspace{0.8em}
+  \begin{block}{Répartition}
+    \begin{tabular}{@{}ll@{}}
+      R1 --- Meroua Amirat & Architecte Oracle \\
+      R2 --- Yassine Zahi & Data Engineer / enrichissement \\
+      R3 --- Soraya Saad & Analyste OLAP / Tableau \\
+      R4 --- Thomas Fonferrier & Business Analyst / présentation \\
+    \end{tabular}
+  \end{block}
+\end{frame}
+
+\begin{frame}{Modèle Caramba}
+  \begin{columns}[T]
+    \begin{column}{0.55\textwidth}
+      \includegraphics[width=\textwidth]{schema_caramba.png}
+    \end{column}
+    \begin{column}{0.42\textwidth}
+      \begin{itemize}
+        \item 1 table de faits
+        \item 3 dimensions + hiérarchies
+        \item Mesures : \texttt{nombre}, \texttt{poids}, \texttt{CA}
+        \item $\approx$ 4\,970 ventes \\ 2000--2014
+      \end{itemize}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+%----- R1 -----
+\begin{frame}{Entrepôt Oracle (R1 --- Meroua Amirat)}
+  \begin{itemize}
+    \item DDL flocon : temps, magasin/géo, produit, fait
+    \item Chargement CSV + index + contrôles d'intégrité
+    \item Corrections : \textbf{Bron\_H} ajouté ; calendrier \textbf{2015} complété (0 vente)
+  \end{itemize}
+  \vspace{0.6em}
+  \begin{table}
+    \centering
+    \begin{tabular}{@{}lr@{}}
+      \toprule
+      Indicateur & Total \\
+      \midrule
+      nombre & 248\,104\,344 \\
+      poids & 4\,974\,571 \\
+      ca & 1\,003\,339\,645 \\
+      \bottomrule
+    \end{tabular}
+  \end{table}
+  \vfill
+  {\small Si les totaux Tableau divergent $\rightarrow$ souvent une jointure.}
+\end{frame}
+
+%----- R2 -----
+\begin{frame}{Enrichissements (R2 --- Yassine Zahi)}
+  \begin{itemize}
+    \item Pipeline Python + sources externes (IPC, population Insee)
+    \item Livrables : inflation / CA constant 2014, population, saisonnalité, ratios commerciaux
+    \item Vue Oracle \texttt{V\_VENTES\_ENRICHIES}
+  \end{itemize}
+  \vspace{0.5em}
+  \begin{alertblock}{Pour la démo Tableau}
+    Enrichissements intégrés en base, \textbf{pas encore branchés} dans le classeur présenté.\\
+    La navigation live reste sur les mesures CA / nombre / poids.
+  \end{alertblock}
+\end{frame}
+
+%----- R3 -----
+\begin{frame}{Dashboards Tableau (R3 --- Soraya Saad)}
+  Classeur : \texttt{tableau/Caramba\_R3.twbx}
+  \begin{enumerate}
+    \item CA par année et trimestre --- roll-up / drill-down \textbf{temps}
+    \item CA par région / ville / site --- drill-down \textbf{géo}
+    \item CA par type de magasin --- \textbf{slice}
+    \item CA par bonbon --- assortiment
+    \item Évolution formats $\times$ temps --- \textbf{dice}
+  \end{enumerate}
+  \vspace{0.5em}
+  Hiérarchies : Temps, Géographie, Type magasin, Produit
+\end{frame}
+
+%----- Besoins R4 -----
+\begin{frame}{Besoins d'analyse (R4)}
+  \begin{enumerate}
+    \item Le CA évolue-t-il ? Y a-t-il une saisonnalité ?
+    \item Quelles régions / sites tirent le chiffre ?
+    \item Quel format de magasin performe ?
+    \item Quels bonbons portent l'assortiment ?
+    \item Les données sont-elles fiables avant de décider ?
+  \end{enumerate}
+\end{frame}
+
+%----- Scénarios -----
+\begin{frame}{Scénario 1 --- Temps \& saisonnalité}
+  \textbf{Vue :} CA par année et trimestre\\
+  \textbf{Opérations :} roll-up / drill-down
+  \begin{itemize}
+    \item Pic \textbf{2012} ($\approx$ 93\,M) ; creux \textbf{2008--2009}
+    \item Automne fort (sept.--nov.) ; décembre très bas (à prendre avec prudence)
+    \item Pas de ventes en 2015
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scénario 2 --- Géographie}
+  \textbf{Vue :} CA par région, ville et site\\
+  \textbf{Opérations :} drill-down
+  \begin{itemize}
+    \item \textbf{Hauts-de-France} en tête, puis Île-de-France / PACA
+    \item Sites lourds : Roubaix\_H, Bron\_H, La\_pause\_bonbon\ldots
+    \item 6 magasins \textbf{sans aucune vente} $\rightarrow$ à clarifier
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scénario 3 --- Formats de magasin}
+  \textbf{Vue :} CA par type de magasin\\
+  \textbf{Opérations :} slice (ex.\ année 2012)
+  \begin{itemize}
+    \item \textbf{Épicerie} et \textbf{hypermarché} dominent le CA
+    \item Supermarché / supérette nettement derrière
+    \item Attention : pas de CA / m$^2$ dans le dashboard
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scénario 4 --- Assortiment}
+  \textbf{Vue :} CA par bonbon\\
+  \textbf{Opérations :} tri
+  \begin{itemize}
+    \item \textbf{Dragibus} largement devant
+    \item Puis Arlequin, Carambar, Malabar
+    \item \textbf{Krema} / Réglis en queue --- audit rayon avant décision
+  \end{itemize}
+\end{frame}
+
+\begin{frame}{Scénario 5 --- Formats $\times$ temps}
+  \textbf{Vue :} Évolution du CA par type de magasin\\
+  \textbf{Opérations :} dice
+  \begin{itemize}
+    \item Vérifier si le leadership épicerie / hyper tient dans le temps
+    \item Le creux 2008--2009 touche-t-il tous les formats ?
+    \item Éviter de conclure sur une seule année « chanceuse »
+  \end{itemize}
+\end{frame}
+
+%----- Interprétation -----
+\begin{frame}{Synthèse d'interprétation}
+  \begin{itemize}
+    \item CA cumulé $\approx$ \textbf{1 milliard} (2000--2014)
+    \item Croissance irrégulière + saisonnalité automnale
+    \item Concentration géo et produit (Dragibus)
+    \item Cœur de réseau : épicerie + hyper
+    \item Anomalies : Bron\_H (ajout R1), Langue de chat 2007, magasins vides
+  \end{itemize}
+  \begin{block}{Limite}
+    On pilote au \textbf{CA}, pas à la \textbf{marge}.
+  \end{block}
+\end{frame}
+
+%----- Démo (avant les recommandations, comme à l'oral) -----
+\begin{frame}{Démonstration live}
+  \begin{center}
+    \Large Navigation Tableau\\[0.8em]
+    \normalsize Soraya Saad (R3) navigue \quad---\quad
+    Thomas Fonferrier (R4) commente
+  \end{center}
+  \vspace{1em}
+  \begin{enumerate}
+    \item Temps
+    \item Géographie
+    \item Formats
+    \item Produits
+    \item Formats $\times$ temps
+  \end{enumerate}
+\end{frame}
+
+%----- Recommandations -----
+\begin{frame}{Recommandations}
+  \begin{enumerate}
+    \item Pousser les locomotives (Dragibus, Arlequin\ldots) ; auditer Krema
+    \item Capitaliser Hauts-de-France ; investiguer les 6 sites sans vente
+    \item Campagnes rentrée / automne ; vérifier le « décembre faible »
+    \item Tester l'assortiment d'abord en épicerie / hyper
+    \item Corriger les anomalies ; intégrer ensuite le CA constant (R2) dans Tableau
+    \item Piste : coût / marge par produit
+  \end{enumerate}
+\end{frame}
+
+%----- Limites -----
+\begin{frame}{Limites \& perspectives}
+  \begin{itemize}
+    \item Enrichissements R2 non visibles dans le classeur de démo
+    \item Pas de marge / coût d'achat
+    \item Population = commune, pas zone de chalandise
+    \item IPC général (pas indice confiserie)
+  \end{itemize}
+  \vspace{0.6em}
+  \textbf{Suite possible :} intégrer R2 dans Tableau + indicateur de marge.
+\end{frame}
+
+%----- Fin -----
+\begin{frame}{Merci --- Questions ?}
+  \begin{center}
+    \vspace{1em}
+    \textbf{Groupe Caramba}\\[1em]
+    Meroua Amirat \quad$\cdot$\quad Yassine Zahi\\
+    Soraya Saad \quad$\cdot$\quad Thomas Fonferrier\\[1.5em]
+    {\small M2 SISE --- TP Entrepôts / OLAP}
+  \end{center}
+\end{frame}
+
+\end{document}

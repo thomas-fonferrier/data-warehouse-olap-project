@@ -3,6 +3,8 @@
 Schéma : 1 table de faits + 3 dimensions avec hiérarchies (flocon).  
 Enchaînement : **Rôle 1 → Rôle 2 → Rôle 3 → Rôle 4**.
 
+Emplacements dans le dépôt : données `data/caramba/` · Oracle R1 `oracle/` · enrichissements R2 `r2_enrichissement/` · Tableau R3 `tableau/` · business / soutenance R4 `r4_business/` · documentation `docs/`.
+
 ---
 
 ## Vue d’ensemble

@@ -1,0 +1,203 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{geometry}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\geometry{margin=2.2cm}
+\hypersetup{colorlinks=true, linkcolor=black, urlcolor=blue!50!black}
+\pagestyle{plain}
+\setlist[enumerate]{leftmargin=*}
+\setlist[itemize]{leftmargin=*}
+
+\title{%
+  Scénarios d'analyse OLAP --- Entrepôt Caramba\\[0.35em]
+  \large Livrable Rôle~4 (Business Analyst)\\[0.2em]
+  \normalsize TP Entrepôts de données / OLAP --- Approche HOLAP
+}
+\author{%
+Thomas Fonferrier (Rôle~4)\\[0.4em]
+\small En coordination avec :\\
+Meroua Amirat (R1), Yassine Zahi (R2), Soraya Saad (R3)
+}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Ce document formalise les \textbf{scénarios d'analyse écrits} attendus pour le
+Rôle~4. Il décrit les besoins décisionnels de l'entreprise de vente de bonbons,
+cinq parcours de navigation dans les cubes Tableau, la lecture métier attendue,
+et le lien avec les recommandations présentées en soutenance. La démonstration
+live s'appuie sur le classeur \texttt{tableau/Caramba\_R3.twbx} (Soraya Saad).
+\end{abstract}
+
+\section{Périmètre du livrable}
+
+Le Rôle~4 ne construit ni le schéma Oracle ni les dashboards. Il formule les
+besoins, écrit les scénarios de navigation, interprète les résultats et propose
+des recommandations. Les scénarios ci-dessous sont conçus pour une présentation
+orale : R3 navigue dans Tableau, R4 commente.
+
+\section{Besoins d'analyse}
+
+\begin{enumerate}
+  \item \textbf{Temps} --- Le CA évolue-t-il ? Existe-t-il une saisonnalité ?
+  \item \textbf{Géographie} --- Quelles régions, villes et sites tirent le chiffre ?
+  \item \textbf{Format magasin} --- Épicerie, hypermarché, confiserie\ldots lequel
+        génère le plus de CA, et est-ce stable ?
+  \item \textbf{Assortiment} --- Quels bonbons portent le CA ? Lesquels sont en queue ?
+  \item \textbf{Fiabilité} --- Avant toute décision, les données sont-elles saines ?
+\end{enumerate}
+
+Mesures lues dans Tableau : \texttt{nombre}, \texttt{poids}, \texttt{CA} (sommes).
+Les enrichissements de Yassine Zahi (inflation, population, ratios) motivent
+certaines questions mais ne sont pas branchés dans le classeur de démo.
+
+\section{Scénarios de navigation}
+
+\subsection{Scénario 1 --- Évolution temporelle et saisonnalité}
+
+\begin{description}
+  \item[Question métier] Le CA évolue-t-il dans le temps ? Y a-t-il une saisonnalité ?
+  \item[Vue Tableau] CA par annee et trimestre
+  \item[Hiérarchie] Temps : année $\rightarrow$ trimestre $\rightarrow$ mois
+  \item[Opérations OLAP] Roll-up / drill-down
+\end{description}
+
+\textbf{Parcours live.}
+\begin{enumerate}
+  \item Afficher le CA au niveau année.
+  \item Identifier le pic (2012) et le creux (2008--2009).
+  \item Descendre sur 2012 jusqu'au trimestre, éventuellement au mois.
+  \item Commenter la concentration automnale (sept.--nov.) et le décembre bas.
+\end{enumerate}
+
+\textbf{Lecture attendue.} Pic $\approx$ 93\,M en 2012 ; creux $\approx$ 56\,M / 49\,M
+en 2008--2009 ; aucune vente en 2015. Décembre faible : point douteux (données ?)
+plutôt qu'une conclusion métier définitive.
+
+\subsection{Scénario 2 --- Performance géographique}
+
+\begin{description}
+  \item[Question métier] Quelles régions vendent le plus ? Où zoomer ensuite ?
+  \item[Vue Tableau] CA par region, ville et site
+  \item[Hiérarchie] Géographie : région $\rightarrow$ ville $\rightarrow$ site
+  \item[Opérations OLAP] Drill-down
+\end{description}
+
+\textbf{Parcours live.}
+\begin{enumerate}
+  \item Classer les régions par CA.
+  \item Drill-down sur Hauts-de-France jusqu'aux sites (ex.\ Roubaix\_H).
+  \item Rappeler Bron\_H (ajouté par Meroua Amirat car absent du CSV magasin).
+\end{enumerate}
+
+\textbf{Lecture attendue.} Hauts-de-France en tête ($\approx$ 227\,M), puis
+Île-de-France et PACA. Six magasins sans vente : Bron\_S, Le\_bon\_thabor,
+Nantes\_h, Bordeaux\_H, Rennes\_S, Strasbourg\_supp --- à ne pas interpréter
+immédiatement comme « magasins à fermer ».
+
+\subsection{Scénario 3 --- Formats de magasin}
+
+\begin{description}
+  \item[Question métier] Quel format génère le plus de CA ?
+  \item[Vue Tableau] CA par type de magasin
+  \item[Hiérarchie] Type de magasin (surfaces min/max en dimension)
+  \item[Opérations OLAP] Slice (filtre éventuel sur une année)
+\end{description}
+
+\textbf{Parcours live.}
+\begin{enumerate}
+  \item Comparer le CA global par libellé.
+  \item Slice éventuel sur 2012 pour montrer la stabilité du classement.
+\end{enumerate}
+
+\textbf{Lecture attendue.} Épicerie ($\approx$ 280\,M) et hypermarché
+($\approx$ 253\,M) dominent ; confiserie suit ; supermarché / supérette derrière.
+Pas de normalisation par m$^2$ dans le dashboard.
+
+\subsection{Scénario 4 --- Assortiment produits}
+
+\begin{description}
+  \item[Question métier] Quels bonbons pèsent vraiment dans le CA ?
+  \item[Vue Tableau] CA par bonbon
+  \item[Dimension] Produit
+  \item[Opérations OLAP] Tri décroissant
+\end{description}
+
+\textbf{Parcours live.}
+\begin{enumerate}
+  \item Trier les neuf types de bonbons.
+  \item Mettre en avant Dragibus vs Krema / Réglis.
+\end{enumerate}
+
+\textbf{Lecture attendue.} Dragibus $\approx$ 227\,M, loin devant ; Krema en queue.
+Anomalie qualité : cinq ventes « Langue de chat » à La\_pause\_bonbon (2007)
+avec un CA anormalement bas (signalé par R1).
+
+\subsection{Scénario 5 --- Formats croisés au temps}
+
+\begin{description}
+  \item[Question métier] Les formats évoluent-ils de la même façon dans le temps ?
+  \item[Vue Tableau] Evolution du CA par type de magasin
+  \item[Hiérarchies] Temps $\times$ Type de magasin
+  \item[Opérations OLAP] Dice
+\end{description}
+
+\textbf{Parcours live.}
+\begin{enumerate}
+  \item Afficher les séries par type sur les années.
+  \item Dice éventuel : une année + un format.
+\end{enumerate}
+
+\textbf{Lecture attendue.} Vérifier si le leadership épicerie / hyper tient sur
+toute la période, et si le creux 2008--2009 est généralisé. Évite une
+recommandation de format fondée sur une seule année atypique.
+
+\section{Lien avec les enrichissements (R2)}
+
+Les travaux de Yassine Zahi (CA à prix constants, population, saisonnalité enrichie)
+permettent d'affiner les questions : la hausse de CA est-elle de l'inflation ?
+les régions fortes sont-elles seulement plus peuplées ? En soutenance, on
+mentionne ces pistes comme \textbf{limites / perspectives}, sans filtrer sur des
+champs absents du classeur Tableau.
+
+\section{Des scénarios aux recommandations}
+
+Les parcours ci-dessus fondent les recommandations orales :
+\begin{itemize}
+  \item pousser les locomotives d'assortiment et auditer les produits en queue ;
+  \item capitaliser Hauts-de-France et clarifier les sites sans vente ;
+  \item caler les campagnes sur l'automne ;
+  \item prioriser épicerie / hyper pour les tests assortiment ;
+  \item corriger les anomalies avant arbitrages lourds ;
+  \item viser à terme marge produit + indicateurs R2 dans Tableau.
+\end{itemize}
+
+\section{Utilisation en soutenance}
+
+\begin{tabular}{@{}llp{7cm}@{}}
+\toprule
+Temps & Qui & Contenu \\
+\midrule
+$\approx$ 1 min & R4 & Besoins d'analyse \\
+$\approx$ 1 min & R1 & Oracle, totaux \\
+$\approx$ 30 s & R2 & Enrichissements (hors démo Tableau) \\
+5--7 min & R3 + R4 & Les cinq scénarios (navigation + commentaire) \\
+2--3 min & R4 & Interprétation + recommandations \\
+\bottomrule
+\end{tabular}
+
+\vspace{1em}
+\noindent Totaux de contrôle à rappeler si besoin : nombre 248\,104\,344 ;
+poids 4\,974\,571 ; CA 1\,003\,339\,645.
+
+\end{document}

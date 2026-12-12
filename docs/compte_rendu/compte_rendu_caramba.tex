@@ -1,0 +1,403 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{lmodern}
+\usepackage{geometry}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{caption}
+\usepackage{array}
+
+\geometry{margin=2.2cm}
+\hypersetup{colorlinks=true, linkcolor=black, urlcolor=blue!50!black}
+
+\pagestyle{plain}
+
+\title{%
+  Compte rendu --- TP Entrepôts de données / OLAP\\[0.4em]
+  \large Mise en œuvre de l'entrepôt Caramba\\
+  sous Oracle et Tableau Software\\[0.3em]
+  \normalsize Approche HOLAP
+}
+\author{Groupe Caramba\\[0.3em]
+\small Rôle~1 : Architecte Oracle \quad
+Rôle~2 : Data Engineer\\
+Rôle~3 : Analyste OLAP / Tableau \quad
+Rôle~4 : Business Analyst}
+\date{}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+Ce compte rendu décrit la mise en œuvre de l'entrepôt de données \emph{Caramba}
+selon l'énoncé du TP Entrepôts / OLAP. L'entrepôt est stocké en base relationnelle
+Oracle (schéma en flocon), enrichi par des données externes pour des analyses plus
+fines, exploité via des requêtes décisionnelles et des tableaux de bord Tableau,
+puis interprété pour formuler des recommandations à l'entreprise de vente de bonbons.
+Le travail a été réparti en quatre rôles complémentaires.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%----------------------------------------------------------------------
+\section{Introduction et objectifs du TP}
+
+L'énoncé demande d'implémenter l'entrepôt \textbf{Caramba} avec une approche
+\textbf{HOLAP} : une partie relationnelle sous Oracle, des analyses multidimensionnelles
+et un reporting sous Tableau Software. Les données de départ sont fournies sous forme
+de fichiers (CSV issus d'Excel) : une table de faits de ventes de bonbons et trois
+dimensions avec hiérarchies (temps, magasin / géographie, produit).
+
+Le travail demandé se décompose en deux grands blocs :
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Mise en œuvre technique et analytique} : stockage Oracle, enrichissement
+        des données, requêtes décisionnelles HOLAP, tableaux de bord, interprétation.
+  \item \textbf{Présentation de l'application décisionnelle} : scénarios d'analyse,
+        navigation dans les cubes, explication des résultats et recommandations métier.
+\end{enumerate}
+
+Nous avons organisé le groupe selon la répartition suivante (document \texttt{docs/ROLES.md}) :
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Rôle~1} --- schéma DDL, chargement, intégrité référentielle ;
+  \item \textbf{Rôle~2} --- qualité, enrichissements (\texttt{e\_*}), intégration Oracle ;
+  \item \textbf{Rôle~3} --- hiérarchies Tableau, dashboards, requêtes OLAP ;
+  \item \textbf{Rôle~4} --- besoins métier, scénarios, interprétation, recommandations.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\section{Modèle de l'entrepôt Caramba}
+
+Le modèle fourni par le sujet comporte \textbf{une table de faits} et
+\textbf{trois dimensions} organisées en \textbf{flocon} (snowflake) :
+les hiérarchies sont normalisées dans des tables distinctes plutôt que dénormalisées
+en étoile.
+
+\begin{figure}[ht]
+  \centering
+  \includegraphics[width=\textwidth]{schema_caramba.png}
+  \caption{Schéma de l'entrepôt Caramba (énoncé du TP).}
+  \label{fig:schema}
+\end{figure}
+
+Les principales tables sources sont résumées ci-dessous.
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}llp{6.2cm}@{}}
+\toprule
+Fichier & Rôle & Contenu \\
+\midrule
+\texttt{f\_vente\_bonbon.csv} & Fait & Ventes : \texttt{nombre}, \texttt{poids}, \texttt{CA}, produit, mois, site \\
+\texttt{d\_magasin.csv} & Dim. & Sites (adresse, ville, type) \\
+\texttt{h\_type\_mag.csv} & Hiér. & Type de magasin et surfaces min/max \\
+\texttt{d\_ville\_mag.csv} & Hiér. & Ville $\rightarrow$ département \\
+\texttt{h\_dpt\_mag.csv} & Hiér. & Département $\rightarrow$ région \\
+\texttt{d\_periode.csv} & Dim. & Mois $\rightarrow$ trimestre \\
+\texttt{h\_trimestriel.csv} & Hiér. & Trimestre $\rightarrow$ année \\
+\texttt{h\_annee.csv} & Hiér. & Années \\
+\texttt{d\_type\_bonbon.csv} & Dim. & Types de bonbons \\
+\bottomrule
+\end{tabular}
+\caption{Fichiers sources Caramba.}
+\label{tab:sources}
+\end{table}
+
+Hiérarchies exploitées pour le drill-down / roll-up :
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Temps} : mois $\rightarrow$ trimestre $\rightarrow$ année ;
+  \item \textbf{Géographie} : site $\rightarrow$ ville $\rightarrow$ département $\rightarrow$ région ;
+  \item \textbf{Type de magasin} : site $\rightarrow$ libellé (épicerie, hypermarché, \ldots) ;
+  \item \textbf{Produit} : type de bonbon (dimension plate dans le modèle initial).
+\end{itemize}
+
+%----------------------------------------------------------------------
+\section{Implémentation Oracle (Rôle~1)}
+
+\subsection{Choix HOLAP / relationnel}
+
+Conformément à l'énoncé, l'entrepôt est stocké comme une \textbf{base relationnelle Oracle}
+sur le serveur de la faculté (\texttt{db-etu.univ-lyon2.fr}, SID \texttt{DBETU}).
+L'approche HOLAP combine ce stockage relationnel avec un moteur OLAP côté client
+(Tableau) pour le reporting et la navigation multidimensionnelle.
+
+\subsection{DDL et chargement}
+
+Les scripts sont regroupés dans \texttt{oracle/sql/} et s'exécutent dans cet ordre :
+\texttt{ddl.sql}, \texttt{load.sql}, \texttt{index.sql}, \texttt{checks.sql},
+\texttt{grants.sql}.
+
+Le DDL reprend le schéma en flocon du sujet. Les clés étrangères assurent
+l'intégrité entre le fait et les dimensions, ainsi qu'entre les niveaux de
+hiérarchie. Les noms de tables et colonnes restent proches des CSV ; la colonne
+\texttt{CA} devient \texttt{ca} sous Oracle ; le code postal est stocké en texte.
+
+Des index ont été créés sur les clés de jointure et filtres fréquents afin
+d'accélérer les agrégations utilisées ensuite dans Tableau et dans les requêtes SQL.
+
+\subsection{Corrections au chargement}
+
+Les fichiers CSV d'origine n'ont pas été modifiés : les corrections sont appliquées
+dans \texttt{load.sql}.
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Bron\_H} : présent dans 666 lignes de ventes mais absent de
+        \texttt{d\_magasin.csv}. Ajouté comme hypermarché à Lyon pour ne pas perdre
+        ces faits.
+  \item \textbf{Année 2015} : mois présents dans \texttt{d\_periode}, mais année /
+        trimestres manquants dans les tables hiérarchiques. Année et trimestres
+        ajoutés ; aucune vente n'existe pour 2015.
+\end{itemize}
+
+\subsection{Contrôles et volumes}
+
+Après chargement : aucune ligne orpheline entre le fait et les dimensions.
+Les totaux Oracle coïncident avec les CSV.
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{@{}lr@{}}
+\toprule
+Indicateur & Total \\
+\midrule
+nombre & 248\,104\,344 \\
+poids & 4\,974\,571 \\
+ca & 1\,003\,339\,645 \\
+\midrule
+lignes de ventes & 4\,970 \\
+magasins & 18 \\
+types de bonbons & 9 \\
+mois (calendrier) & 192 \\
+\bottomrule
+\end{tabular}
+\caption{Volumes et totaux de contrôle (Rôle~1).}
+\label{tab:totaux}
+\end{table}
+
+Points de vigilance signalés pour l'analyse :
+\begin{itemize}[leftmargin=*]
+  \item une ligne du fait = une vente ; le même couple (produit, magasin, mois)
+        peut apparaître plusieurs fois $\Rightarrow$ toujours agréger (somme) ;
+  \item six magasins sans aucune vente dans le fait ;
+  \item cinq ventes ``Langue de chat'' à \texttt{La\_pause\_bonbon} (2007) avec un
+        CA anormalement bas ;
+  \item trois ventes à zéro sur les mesures.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\section{Enrichissement des données (Rôle~2)}
+
+L'énoncé demande d'enrichir Caramba pour obtenir des requêtes OLAP plus
+sophistiquées. Le Rôle~2 a mis en place un pipeline Python
+(\texttt{r2\_enrichissement/}) qui lit les CSV Caramba sans les altérer, ajoute des
+sources externes, produit des fichiers \texttt{e\_*} et les intègre côté Oracle.
+
+\subsection{Enrichissements proposés}
+
+\begin{table}[ht]
+\centering
+\small
+\begin{tabular}{@{}llp{5.5cm}@{}}
+\toprule
+Fichier / objet & Clé & Intérêt décisionnel \\
+\midrule
+\texttt{e\_inflation\_annuelle} & année & IPC, passage à un CA à prix constants (réf. 2014) \\
+\texttt{e\_population\_historique} & année, ville & contextualiser le CA régional / communal \\
+\texttt{e\_saisonnalite} & mois & semestre, saison, numéros de période \\
+\texttt{e\_indicateurs\_commerciaux} & id\_vente & CA/unité, CA/poids, poids/unité \\
+vue \texttt{V\_VENTES\_ENRICHIES} & --- & jointure faits + enrichissements \\
+\bottomrule
+\end{tabular}
+\caption{Enrichissements livrés par le Rôle~2.}
+\label{tab:enrich}
+\end{table}
+
+Sources externes utilisées : indice des prix à la consommation et populations
+communales (fichier de référence Insee). Le pipeline exporte aussi un audit
+des clés sans référence.
+
+\subsection{Intégration Oracle et limites}
+
+Les tables d'enrichissement et la vue d'analyse ont été créées / contrôlées
+dans le schéma Oracle du Rôle~2 (scripts \texttt{oracle\_r2/}). La vue associe
+les 4\,970 ventes du schéma de référence aux indicateurs enrichis
+(CA constant 2014, population de la commune, saisonnalité, ratios).
+
+Limites assumées :
+\begin{itemize}[leftmargin=*]
+  \item population renseignée surtout pour 2006--2014 (pas d'invention pour 2000--2005) ;
+  \item IPC général (pas un indice confiserie spécifique) ;
+  \item population communale $\neq$ zone de chalandise ;
+  \item unités monétaires / de poids non documentées dans les sources initiales ;
+  \item les ratios restent indéfinis sur les ventes à nombre ou poids nuls.
+\end{itemize}
+
+\textbf{Note pour la restitution Tableau :} au moment de la construction des
+dashboards (Rôle~3), ces enrichissements n'étaient pas encore branchés dans le
+classeur présenté. Ils restent disponibles en base / CSV pour approfondir
+l'analyse (notamment distinguer croissance nominale et CA à prix constants).
+
+%----------------------------------------------------------------------
+\section{Requêtes décisionnelles et tableaux de bord (Rôle~3)}
+
+\subsection{Connexion et modélisation Tableau}
+
+Tableau a été connecté au schéma Oracle Caramba. Les hiérarchies suivantes ont
+été modélisées pour permettre roll-up, drill-down, slice et dice :
+\begin{itemize}[leftmargin=*]
+  \item Temps : année $>$ trimestre $>$ mois ;
+  \item Géographie : région $>$ ville $>$ site ;
+  \item Type de magasin ;
+  \item Produit (type de bonbon).
+\end{itemize}
+
+Mesures utilisées : \texttt{nombre}, \texttt{poids}, \texttt{CA} (agrégation en somme).
+Les totaux Tableau ont été vérifiés par rapport aux agrégats Oracle
+(cf.\ tableau~\ref{tab:totaux}).
+
+Des requêtes SQL OLAP (ROLLUP, filtres année/région, croisements) ont également
+été préparées (\texttt{tableau/requetes\_olap.sql}) pour illustrer les mêmes opérations côté serveur.
+
+\subsection{Questions décisionnelles couvertes}
+
+Le classeur \texttt{tableau/Caramba\_R3.twbx} couvre cinq questions alignées sur les
+besoins métier (Rôle~4) :
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{CA par année et trimestre} --- saisonnalité et évolution
+        (vue \emph{CA par annee et trimestre} ; roll-up / drill-down temps).
+  \item \textbf{CA par région} --- performance géographique
+        (vue \emph{CA par region, ville et site} ; drill-down géo).
+  \item \textbf{CA par format de magasin} --- contribution des types
+        (vue \emph{CA par type de magasin} ; slice).
+  \item \textbf{CA par bonbon} --- poids de l'assortiment
+        (vue \emph{CA par bonbon} ; tri).
+  \item \textbf{Évolution des formats dans le temps} --- stabilité du modèle
+        (vue \emph{Evolution du CA par type de magasin} ; dice Temps $\times$ Type).
+\end{enumerate}
+
+\subsection{Opérations OLAP démontrées}
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Roll-up / drill-down} : navigation $+/-$ dans les hiérarchies ;
+  \item \textbf{Slice} : restriction à une seule valeur (ex.\ une année) ;
+  \item \textbf{Dice} : combinaison de plusieurs filtres (ex.\ année et région).
+\end{itemize}
+
+%----------------------------------------------------------------------
+\section{Besoins d'analyse, scénarios et interprétation (Rôle~4)}
+
+\subsection{Besoins de l'entreprise}
+
+Pour une entreprise de vente de bonbons, les questions prioritaires sont :
+l'évolution et la saisonnalité du CA ; les régions et sites performants ;
+le format de magasin le plus porteur ; l'assortiment (produits locomotives vs queue) ;
+et la fiabilité des données avant toute décision lourde.
+
+\subsection{Scénarios de navigation}
+
+Cinq scénarios ont été rédigés pour la soutenance (R3 navigue, R4 commente),
+en s'appuyant directement sur les vues Tableau ci-dessus. Ils couvrent dans l'ordre :
+temps / saisonnalité, géographie, formats, produits, puis formats croisés au temps.
+
+\subsection{Principaux constats}
+
+Les ordres de grandeur suivants ressortent des agrégats (arrondis) :
+
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Période} : CA cumulé $\approx$ 1~milliard sur 2000--2014 ;
+        pic en 2012 ($\approx$ 93~M) ; creux marqué en 2008--2009 ;
+        pas de ventes en 2015.
+  \item \textbf{Saisonnalité} : septembre--octobre--novembre concentrent
+        beaucoup de CA ; décembre apparaît très bas (point à traiter avec prudence :
+        effet données possible).
+  \item \textbf{Géographie} : Hauts-de-France en tête, suivis d'Île-de-France et PACA ;
+        sites lourds : Roubaix\_H, Bron\_H, La\_pause\_bonbon, Cassis\_H, etc.
+  \item \textbf{Formats} : épicerie et hypermarché dominent le CA agrégé ;
+        supermarché / supérette contribuent nettement moins
+        (attention : pas de normalisation par m$^2$ dans les dashboards).
+  \item \textbf{Produits} : Dragibus largement devant ; Krema et Réglis en queue.
+  \item \textbf{Qualité} : six magasins sans vente ; anomalies ``Langue de chat'' 2007 ;
+        Bron\_H ajouté par le Rôle~1.
+\end{itemize}
+
+\textbf{Limite méthodologique :} les tableaux de bord présentés pilotent au CA,
+pas à la marge. Un produit à fort CA peut être peu rentable ; cette dimension
+n'est pas disponible dans le classeur actuel.
+
+%----------------------------------------------------------------------
+\section{Recommandations à l'entreprise}
+
+À l'issue des analyses OLAP, nous proposons les recommandations suivantes,
+actionnables et assumées avec les données disponibles :
+
+\begin{enumerate}[leftmargin=*]
+  \item \textbf{Assortiment.} Renforcer la disponibilité et la mise en avant des
+        locomotives (Dragibus, Arlequin, Carambar, Malabar) sur les sites à fort CA.
+        Pour Krema (et dans une moindre mesure Réglis) : auditer la présence en rayon,
+        le prix et la rotation avant arrêt ou relance promo.
+  \item \textbf{Géographie.} Capitaliser sur les Hauts-de-France (notamment Roubaix)
+        comme terrain d'essai des campagnes. Clarifier le statut des six magasins
+        sans vente (erreur de rattachement, ouverture non réalisée, ou canal inactif).
+  \item \textbf{Saisonnalité.} Concentrer stock, PLV et promotions sur la rentrée /
+        l'automne. Investiguer le décembre « faible » avant d'investir sur une
+        campagne de fin d'année uniquement sur la foi du cube.
+  \item \textbf{Formats.} Traiter épicerie et hypermarché comme cœur de réseau pour
+        tester l'assortiment prioritaire ; ne pas conclure à la fermeture des petits
+        formats sans critères hors CA (couverture locale, image).
+  \item \textbf{Qualité des données.} Documenter / corriger les ventes anormales et
+        consolider Bron\_H ; brancher à terme les indicateurs R2 (CA constant,
+        population) dans Tableau pour mieux séparer inflation et volume.
+  \item \textbf{Piste d'évolution.} Introduire un coût d'achat / une marge par produit
+        pour faire évoluer le pilotage du CA vers la rentabilité.
+\end{enumerate}
+
+%----------------------------------------------------------------------
+\section{Présentation de l'application décisionnelle}
+
+La soutenance suit la logique de l'énoncé :
+\begin{enumerate}[leftmargin=*]
+  \item rappel du contexte et des besoins d'analyse ;
+  \item brève présentation de l'entrepôt Oracle (R1) et des enrichissements (R2) ;
+  \item démonstration live des cubes et du reporting Tableau (R3), commentée
+        métier (R4) selon les cinq scénarios ;
+  \item synthèse des résultats et recommandations.
+\end{enumerate}
+
+En démonstration, on s'appuie sur le classeur \texttt{tableau/Caramba\_R3.twbx}.
+Si les totaux affichés divergent des contrôles Oracle, la cause la plus fréquente
+est un problème de jointure dans le modèle Tableau.
+
+%----------------------------------------------------------------------
+\section{Organisation du dépôt}
+
+\begin{itemize}[leftmargin=*]
+  \item \texttt{data/caramba/} --- CSV sources (fait + dimensions) ;
+  \item \texttt{oracle/} --- mapping R1 et scripts SQL (DDL, load, index, checks, grants) ;
+  \item \texttt{r2\_enrichissement/} --- pipeline Python, sorties \texttt{e\_*}, scripts Oracle R2 ;
+  \item \texttt{tableau/} --- classeurs \texttt{.twbx}, feuilles \texttt{.twb}, questions et requêtes OLAP (R3) ;
+  \item \texttt{r4\_business/} --- scénarios métier et soutenance Beamer (R4) ;
+  \item \texttt{docs/} --- énoncé, rôles, compte rendu LaTeX, assets.
+\end{itemize}
+
+%----------------------------------------------------------------------
+\section{Conclusion}
+
+Le projet Caramba répond aux exigences du TP : entrepôt relationnel Oracle en
+schéma flocon, enrichissement pour des analyses plus riches, exploitation HOLAP
+via Tableau (hiérarchies, dashboards, opérations OLAP), puis interprétation et
+recommandations pour l'entreprise de vente de bonbons.
+
+Les apports de chaque rôle sont complémentaires. Les principales limites
+restent la non-intégration des enrichissements R2 dans le classeur Tableau
+présenté, l'absence de marge produit, et quelques anomalies de qualité déjà
+documentées. Elles n'empêchent pas une lecture décisionnelle utile du CA, de
+la saisonnalité, de la géographie, des formats et de l'assortiment, à condition
+de les rappeler explicitement lors de la restitution.
+
+\end{document}

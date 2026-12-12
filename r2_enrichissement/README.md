@@ -1,14 +1,16 @@
-# Caramba — pipeline ETL Python
+# Caramba — pipeline ETL Python (Rôle 2)
 
 **M2 SISE · Entrepôts de données**
 
-Ce dossier contient les traitements Python, les enrichissements, les contrôles qualité, les résultats et les scripts d'intégration Oracle réalisés. Les données Caramba d'origine ne sont pas modifiées.
+Ce dossier contient les traitements Python, les enrichissements, les contrôles qualité, les résultats et les scripts d'intégration Oracle. Les données Caramba d'origine ne sont pas modifiées.
 
 ## Sources et exécution
 
-Le pipeline lit les **9 fichiers CSV de Caramba déjà présents à la racine du dépôt commun** (`../*.csv`). Il peut également fonctionner avec un sous-dossier local `data/`, s'il est présent. Les sources supplémentaires sont dans `sources_externes/` : indice des prix à la consommation et fichier Insee des populations communales.
+Le pipeline lit les **9 fichiers CSV Caramba** dans `../data/caramba/` (emplacement nominal). En secours, il accepte encore un sous-dossier local `data/` ou d’anciens CSV à la racine du dépôt.
 
-Depuis le dossier `r2_python/` :
+Les sources supplémentaires sont dans `sources_externes/` : indice des prix à la consommation et fichier Insee des populations communales.
+
+Depuis le dossier `r2_enrichissement/` :
 
 ```bash
 python -m pip install -r requirements.txt

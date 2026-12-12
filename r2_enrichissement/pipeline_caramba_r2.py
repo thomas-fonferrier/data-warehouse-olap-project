@@ -9,7 +9,23 @@ from pathlib import Path
 import pandas as pd
 
 RACINE = Path(__file__).resolve().parent
-DOSSIER_DONNEES = RACINE / "data" if (RACINE / "data").is_dir() else RACINE.parent
+REPO = RACINE.parent
+
+
+def _dossier_donnees_caramba():
+    """Localise les CSV Caramba (arborescence actuelle ou anciennes)."""
+    candidats = (
+        REPO / "data" / "caramba",
+        RACINE / "data",
+        REPO,  # ancien emplacement : CSV à la racine
+    )
+    for dossier in candidats:
+        if (dossier / "f_vente_bonbon.csv").is_file():
+            return dossier
+    return REPO / "data" / "caramba"
+
+
+DOSSIER_DONNEES = _dossier_donnees_caramba()
 SOURCES_EXTERNES = RACINE / "sources_externes"
 SORTIES = RACINE / "sorties"
 
